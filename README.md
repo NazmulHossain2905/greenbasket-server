@@ -83,8 +83,7 @@ Create a `.env` file based on `.env.example`:
 | `NODE_ENV` | `development` / `production` |
 | `MONGODB_URI` | MongoDB connection string (local or MongoDB Atlas) |
 | `DB_NAME` | Database name |
-| `JWT_SECRET` | Long random secret for signing JWTs |
-| `JWT_EXPIRES_IN` | Token lifetime (e.g. `7d`) |
+| `BETTER_AUTH_URL` | Client origin that publishes `/api/auth/jwks` (for JWKS JWT verification) |
 | `CLIENT_URL` | Frontend origin for CORS and payment redirects |
 | `SERVER_URL` | Public backend URL used in SSLCommerz callbacks |
 | `GOOGLE_CLIENT_ID` | Google OAuth client ID (same as frontend) |
@@ -137,7 +136,7 @@ Full endpoint documentation: see [API_DOCUMENTATION.md](./API_DOCUMENTATION.md).
 ## Security Notes
 
 - Passwords hashed with bcrypt (10 rounds); password policy enforced server-side.
-- JWTs are signed with `JWT_SECRET` and sent as httpOnly cookies (`gb_token`); `protect` also accepts `Authorization: Bearer`, but the frontend relies on the cookie.
+- `protect` verifies short-lived `Authorization: Bearer` JWTs issued by client-side BetterAuth (`/api/auth/token`) using `jose` + `createRemoteJWKSet` against `{BETTER_AUTH_URL}/api/auth/jwks`, then loads the current user from MongoDB. No BetterAuth package or shared JWT secret is needed on the server.
 - Role-based middleware (`allowRoles`) protects every private endpoint.
 - Store managers can only read/modify products and orders of their own store (enforced in DB queries).
 - Customers can only see and cancel their own orders.

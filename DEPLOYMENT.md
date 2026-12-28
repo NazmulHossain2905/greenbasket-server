@@ -11,8 +11,7 @@
    - `NODE_ENV=production`
    - `PORT` (Render injects it; keep 5000 elsewhere)
    - `MONGODB_URI` = Atlas connection string
-   - `JWT_SECRET` = long random string
-   - `JWT_EXPIRES_IN=7d`
+   - `BETTER_AUTH_URL` = deployed client origin (publishes `/api/auth/jwks`)
    - `CLIENT_URL` = `https://your-app.vercel.app` (no trailing slash)
    - `SERVER_URL` = `https://your-server.onrender.com` (no trailing slash)
    - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`

@@ -6,7 +6,7 @@ Base URL: `http://localhost:5000` (development) — every response is JSON with 
 { "success": true|false, "message": "...", "data": ... }
 ```
 
-Authentication: protected endpoints expect the JWT either as `Authorization: Bearer <token>` or the httpOnly cookie `gb_token` (set at login). Roles: `admin`, `storeManager`, `customer`.
+Authentication: protected endpoints expect `Authorization: Bearer <token>` — a short-lived JWT from client-side BetterAuth (`GET /api/auth/token` on the Next.js app). Express verifies it via JWKS (`{BETTER_AUTH_URL}/api/auth/jwks`) and loads fresh user state from MongoDB. Roles: `admin`, `storeManager`, `customer`.
 
 ---
 
