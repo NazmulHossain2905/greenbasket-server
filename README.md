@@ -18,7 +18,6 @@ GreenBasket is an online grocery ordering and delivery platform. This repository
 - bcryptjs for password hashing
 - SSLCommerz payment gateway (`sslcommerz-lts`)
 - Google Gemini API (`@google/generative-ai`)
-- Google Sign-In verification (`google-auth-library`)
 - Multer for product image uploads
 - CORS, dotenv, cookie-parser, uuid
 
@@ -37,7 +36,6 @@ GreenBasket is an online grocery ordering and delivery platform. This repository
 | uuid | Unique transaction IDs |
 | sslcommerz-lts | SSLCommerz payment gateway (init + server-side validation) |
 | @google/generative-ai | Gemini AI grocery assistant |
-| google-auth-library | Google OAuth ID token verification |
 
 ## Project Structure
 
@@ -86,8 +84,6 @@ Create a `.env` file based on `.env.example`:
 | `BETTER_AUTH_URL` | Client origin that publishes `/api/auth/jwks` (for JWKS JWT verification) |
 | `CLIENT_URL` | Frontend origin for CORS and payment redirects |
 | `SERVER_URL` | Public backend URL used in SSLCommerz callbacks |
-| `GOOGLE_CLIENT_ID` | Google OAuth client ID (same as frontend) |
-| `GOOGLE_CLIENT_SECRET` | Google OAuth client secret |
 | `GEMINI_API_KEY` | Google Gemini API key from Google AI Studio |
 | `SSLCOMMERZ_STORE_ID` | SSLCommerz store id (sandbox or live) |
 | `SSLCOMMERZ_STORE_PASSWORD` | SSLCommerz store password |
@@ -117,7 +113,7 @@ npm run seed     # reset and load demo data
 
 Full endpoint documentation: see [API_DOCUMENTATION.md](./API_DOCUMENTATION.md).
 
-- `POST /api/auth/register|login|google|forgot-password|reset-password|logout`, `GET /api/auth/me`
+- `POST /api/auth/register|login|forgot-password|reset-password|logout`, `GET /api/auth/me`
 - `GET /api/users/admin/overview|admin/managers|admin/transactions-chart`
 - `PATCH /api/users/admin/managers/:id/status`
 - `GET /api/users/manager/overview`, `GET /api/users/customer/overview`
@@ -137,6 +133,7 @@ Full endpoint documentation: see [API_DOCUMENTATION.md](./API_DOCUMENTATION.md).
 
 - Passwords hashed with bcrypt (10 rounds); password policy enforced server-side.
 - `protect` verifies short-lived `Authorization: Bearer` JWTs issued by client-side BetterAuth (`/api/auth/token`) using `jose` + `createRemoteJWKSet` against `{BETTER_AUTH_URL}/api/auth/jwks`, then loads the current user from MongoDB. No BetterAuth package or shared JWT secret is needed on the server.
+- Google OAuth runs entirely in `greenbasket-client` via BetterAuth (`/api/auth/sign-in/social`); this API has no Google login endpoint and never sees Google tokens or secrets.
 - Role-based middleware (`allowRoles`) protects every private endpoint.
 - Store managers can only read/modify products and orders of their own store (enforced in DB queries).
 - Customers can only see and cancel their own orders.

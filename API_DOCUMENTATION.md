@@ -16,7 +16,6 @@ Authentication: protected endpoints expect `Authorization: Bearer <token>` — a
 | --- | --- | --- | --- | --- |
 | POST | `/register` | Public | `{ name, email, password, photo?, role?, storeName? }` | Register as customer or storeManager. Password: ≥6 chars, 1 uppercase, 1 lowercase. A store is auto-created for managers. |
 | POST | `/login` | Public | `{ email, password }` | Returns `{ token, user }` and sets the httpOnly cookie. |
-| POST | `/google` | Public | `{ idToken }` | Verifies the Google ID token, creates/finds the user, returns `{ token, user }`. |
 | POST | `/forgot-password` | Public | `{ email }` | Generates a 10-minute reset code (returned in the response in dev mode; no email service configured). |
 | POST | `/reset-password` | Public | `{ email, code, newPassword }` | Resets the password after code verification. |
 | POST | `/logout` | Public | — | Clears the auth cookie. |

@@ -14,8 +14,7 @@
    - `BETTER_AUTH_URL` = deployed client origin (publishes `/api/auth/jwks`)
    - `CLIENT_URL` = `https://your-app.vercel.app` (no trailing slash)
    - `SERVER_URL` = `https://your-server.onrender.com` (no trailing slash)
-   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`
-   - `GEMINI_API_KEY` (from https://aistudio.google.com/app/apikey)
+      - `GEMINI_API_KEY` (from https://aistudio.google.com/app/apikey)
    - `SSLCOMMERZ_STORE_ID`, `SSLCOMMERZ_STORE_PASSWORD` (sandbox first, then live)
    - `SSLCOMMERZ_SANDBOX=true` (set `false` only with live credentials)
 3. Build command: `npm install`; Start command: `npm start`.
@@ -26,8 +25,9 @@
 1. Import the greenbasket-client GitHub repo.
 2. Environment variables:
    - `NEXT_PUBLIC_API_URL` = `https://your-server.onrender.com`
-   - `NEXT_PUBLIC_GOOGLE_CLIENT_ID` = same client ID as backend
-3. Deploy, then add `https://your-app.vercel.app` to the Google OAuth **Authorized JavaScript origins**.
+   - `BETTER_AUTH_SECRET`, `BETTER_AUTH_URL` (deployed client origin), `MONGODB_URI`, `DB_NAME`
+   - `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (server-only, for BetterAuth social login)
+3. Deploy, then add `https://your-app.vercel.app` to the Google OAuth **Authorized JavaScript origins** and `https://your-app.vercel.app/api/auth/callback/google` to **Authorized redirect URIs**.
 
 ## 4. SSLCommerz
 1. Register at https://developer.sslcommerz.com/registration/ (free sandbox credentials).

@@ -10,11 +10,10 @@ Database: `greenbasket` (configurable via `DB_NAME`)
 | _id | ObjectId | |
 | name | String | required |
 | email | String | required, unique, lowercase |
-| password | String | bcrypt hash (null for Google-only accounts) |
+| password | String | bcrypt hash for legacy seeded Express users only |
 | photo | String | URL |
 | role | String | `admin` \| `storeManager` \| `customer` |
 | status | String | `active` \| `inactive` (admin can deactivate managers) |
-| provider | String | `credentials` \| `google` |
 | phone, address | String | profile fields |
 | resetToken, resetTokenExpires | String/Date | hashed forgot-password code |
 | timestamps | Date | createdAt / updatedAt |

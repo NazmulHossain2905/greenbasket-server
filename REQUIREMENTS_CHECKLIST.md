@@ -45,7 +45,7 @@
 See `docs/STATUS.md` §6 for the verification sequence to execute.
 
 ## Items needing YOUR credentials (cannot be created here)
-- Google OAuth Client ID (Google Cloud Console) – Google login shows a "not configured" toast until added
+- Google OAuth Client ID + Secret (Google Cloud Console) – set in `greenbasket-client/.env.local` for BetterAuth social login; no Google credentials are needed on this server
 - Gemini API key (Google AI Studio) – AI endpoint returns a clear 503 message until added
 - SSLCommerz sandbox/live Store ID + Password – checkout falls back to a "gateway not configured" notice; COD fully works
 - GitHub repos: initialize Git in both apps and push (needs your account/auth)
