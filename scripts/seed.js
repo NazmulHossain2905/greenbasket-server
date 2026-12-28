@@ -2,7 +2,7 @@
 // so every dashboard has real data. Run: npm run seed
 import 'dotenv/config';
 import mongoose from 'mongoose';
-import bcrypt from 'bcryptjs';
+import { hashPassword } from '@better-auth/utils/password';
 import User from '../src/models/User.js';
 import Store from '../src/models/Store.js';
 import Category from '../src/models/Category.js';
@@ -83,13 +83,31 @@ async function main() {
     Store.deleteMany({}),
     Category.deleteMany({}),
     Product.deleteMany({}),
+    mongoose.connection.db.collection('account').deleteMany({}),
+    mongoose.connection.db.collection('session').deleteMany({}),
+    mongoose.connection.db.collection('verification').deleteMany({}),
   ]);
 
+  // BetterAuth stores credentials in its `account` collection (scrypt hashes),
+  // while `users` holds profile/role fields shared with the Mongoose model.
+  const createAuthUser = async ({ name, email, password, photo, role, managerStatus = 'none', isActive = true, phone = '', address = '' }) => {
+    const user = await User.create({ name, email, photo, role, managerStatus, isActive, phone, address, emailVerified: true });
+    await mongoose.connection.db.collection('account').insertOne({
+      userId: String(user._id),
+      providerId: 'credential',
+      accountId: String(user._id),
+      password: await hashPassword(password),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    return user;
+  };
+
   // ---------- Users ----------
-  const admin = await User.create({
+  const admin = await createAuthUser({
     name: 'GreenBasket Admin',
     email: 'admin@greenbasket.com',
-    password: await bcrypt.hash('Admin123', 10),
+    password: 'Admin123',
     photo: 'https://ui-avatars.com/api/?name=GreenBasket+Admin&background=16a34a&color=fff',
     role: 'admin',
   });
@@ -101,12 +119,14 @@ async function main() {
   ];
   const managers = [];
   for (const m of managersData) {
-    const user = await User.create({
+    const user = await createAuthUser({
       name: m.name,
       email: m.email,
-      password: await bcrypt.hash('Manager123', 10),
+      password: 'Manager123',
       photo: `https://ui-avatars.com/api/?name=${encodeURIComponent(m.name)}&background=0d9488&color=fff`,
       role: 'storeManager',
+      managerStatus: 'approved',
+      isActive: true,
     });
     const store = await Store.create({
       name: m.store,
@@ -116,6 +136,8 @@ async function main() {
       manager: user._id,
       logo: `https://ui-avatars.com/api/?name=${encodeURIComponent(m.store)}&background=16a34a&color=fff&size=128`,
     });
+    user.assignedStore = store._id;
+    await user.save();
     managers.push({ user, store });
   }
 
@@ -127,10 +149,10 @@ async function main() {
   const customers = [];
   for (const c of customersData) {
     customers.push(
-      await User.create({
+      await createAuthUser({
         name: c.name,
         email: c.email,
-        password: await bcrypt.hash('Customer123', 10),
+        password: 'Customer123',
         photo: `https://ui-avatars.com/api/?name=${encodeURIComponent(c.name)}&background=6366f1&color=fff`,
         role: 'customer',
         address: 'Mirpur 10, Dhaka',
