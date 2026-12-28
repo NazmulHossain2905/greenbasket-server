@@ -1,28 +1,41 @@
-import jwt from 'jsonwebtoken';
+import { createRemoteJWKSet, jwtVerify } from 'jose';
 import User from '../models/User.js';
 import { errorResponse } from '../utils/helpers.js';
 
-// Reads the JWT from the Authorization: Bearer <token> header,
-// or from the httpOnly gb_token cookie, and attaches req.user.
+// BetterAuth (hosted in greenbasket-client) signs short-lived JWTs and publishes
+// its public keys at /api/auth/jwks. Verify with JWKS — no shared secret and no
+// BetterAuth runtime on the Express server.
+const BETTER_AUTH_URL = process.env.BETTER_AUTH_URL || process.env.CLIENT_URL || 'http://localhost:3000';
+const JWKS = createRemoteJWKSet(new URL('/api/auth/jwks', BETTER_AUTH_URL));
+
 export const protect = async (req, res, next) => {
+  const header = req.headers.authorization || '';
+  if (!header.startsWith('Bearer ')) {
+    return errorResponse(res, 'Not authorized, no token provided', 401);
+  }
+  const token = header.slice(7).trim();
+  if (!token) return errorResponse(res, 'Not authorized, no token provided', 401);
+
   try {
-    let token = null;
-    const header = req.headers.authorization || '';
-    if (header.startsWith('Bearer ')) token = header.split(' ')[1];
-    if (!token && req.cookies && req.cookies.gb_token) token = req.cookies.gb_token;
+    const { payload } = await jwtVerify(token, JWKS);
+    const userId = payload.sub;
+    if (!userId) return errorResponse(res, 'Not authorized, invalid token', 401);
 
-    if (!token) return errorResponse(res, 'Not authorized, no token provided', 401);
-
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const user = await User.findById(decoded.id);
+    // Always load fresh user state from MongoDB; role/approval/status are never
+    // trusted from the JWT payload or request body.
+    const user = await User.findById(userId);
     if (!user) return errorResponse(res, 'User no longer exists', 401);
-    if (user.status !== 'active') return errorResponse(res, 'Your account has been deactivated. Contact the administrator.', 403);
+    if (user.status !== 'active' || user.isActive === false) {
+      return errorResponse(res, 'Your account has been deactivated. Contact the administrator.', 403);
+    }
+    if (user.role === 'storeManager' && user.managerStatus !== 'approved') {
+      return errorResponse(res, 'Your store manager account is pending admin approval and store assignment.', 403);
+    }
 
     req.user = user;
     next();
-  } catch (error) {
-    const msg = error.name === 'TokenExpiredError' ? 'Session expired, please log in again' : 'Not authorized, invalid token';
-    return errorResponse(res, msg, 401);
+  } catch {
+    return errorResponse(res, 'Not authorized, invalid or expired token', 401);
   }
 };
 
