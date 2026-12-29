@@ -19,7 +19,7 @@
 - [x] Admin dashboard: overview (8 stats via aggregation), manage managers (activate/deactivate), manage transactions (filter by payment status), admin profile (view/update)
 - [x] Manager dashboard (store-scoped, ownership enforced on backend): overview (8 stats + charts), My Store (edit/delete products with auto-refresh), Add Products (image upload to local disk, category, store, name, description, price, unit, discounted price, stock + toasts), Manage Orders (status: pending/confirm/cancel/Ready for Delivery/Out for Delivery/delivered), profile
 - [x] Customer dashboard: overview (4 stats + recent orders + chart), My Cart (image, name, store, price, qty +/-, remove, totals, checkout), Checkout (delivery form then payment), My Orders (all fields + cancel), profile
-- [x] Payments (partial — see `docs/STATUS.md`): COD + SSLCommerz, `/api/payments/success|fail|cancel|ipn` callbacks, transaction ID / status / time stored, backend re-validates `success` with gateway, order + payment status updated, cart cleared after success. **Missing:** validator check on `fail`/`cancel`/`ipn`, amount/currency/order checks, idempotency; client uses one `payment-result` page instead of dedicated `/success`, `/fail`, `/cancel` routes
+- [x] Payments: COD + Stripe Checkout Sessions, `/api/payments/stripe/checkout|status|webhook`, transaction ID / status / time stored, signature-verified webhook checks amount/currency/order/customer and applies conditional idempotent updates, dedicated `/payment/success`, `/payment/fail`, `/payment/cancel` read-only callback pages, cart cleared only after backend-confirmed success, paid Stripe orders refunded on cancellation. **Not yet live-verified:** requires Stripe test keys and webhook secret (see `docs/STATUS.md`)
 - [x] AI Grocery Assistant (Gemini): backend endpoint with system prompt + live catalogue context, chat widget with loading + error handling, key never exposed to frontend. **Missing:** authentication, rate limiting, usage cap, Zod validation
 - [x] Loading: initial/route loading screens, product + dashboard skeletons, form submission + checkout spinners
 - [x] Errors: custom 404, custom app error page, meaningful API messages, navigation home/dashboard
@@ -40,14 +40,14 @@
 - No `node_modules` installed in either app, so `npm run lint`, `npm run build`, and server startup have not been run in this workspace.
 - No browser E2E run or production deployment verification has been recorded here.
 - No `.git` directory in `greenbasket-client/` or `greenbasket-server/` → **0 commits** so far (PDF requires ≥20 client and ≥12 server commits).
-- External credentials (Google OAuth, Gemini API key, SSLCommerz sandbox/live) are placeholders in `.env` / `.env.local`, so those integrations cannot be verified yet.
+- External credentials (Google OAuth, Gemini API key, Stripe test keys + webhook secret) are placeholders in `.env` / `.env.local`, so those integrations cannot be verified yet.
 
 See `docs/STATUS.md` §6 for the verification sequence to execute.
 
 ## Items needing YOUR credentials (cannot be created here)
 - Google OAuth Client ID + Secret (Google Cloud Console) – set in `greenbasket-client/.env.local` for BetterAuth social login; no Google credentials are needed on this server
 - Gemini API key (Google AI Studio) – AI endpoint returns a clear 503 message until added
-- SSLCommerz sandbox/live Store ID + Password – checkout falls back to a "gateway not configured" notice; COD fully works
+- Stripe test-mode `STRIPE_SECRET_KEY` + `STRIPE_WEBHOOK_SECRET` (and webhook endpoint in Stripe Dashboard) – online checkout returns 503 until configured; COD works without Stripe
 - GitHub repos: initialize Git in both apps and push (needs your account/auth)
 - Deployment (Vercel + Render/Railway + MongoDB Atlas): step-by-step in `DEPLOYMENT.md`
 

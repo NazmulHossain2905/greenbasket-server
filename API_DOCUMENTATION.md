@@ -76,16 +76,15 @@ Authentication: protected endpoints expect `Authorization: Bearer <token>` — a
 
 | Method | Endpoint | Access | Description |
 | --- | --- | --- | --- |
-| POST | `/orders` | customer | `{ items: [{productId, quantity}], deliveryInfo: {name, phone, address}, paymentMethod: "cod"\|"sslcommerz" }`. The cart is split into one order per store. Subtotal, discount, delivery charge (60 BDT, free ≥1000 BDT) and total are computed on the backend. Stock is decreased atomically. For online payment, returns `paymentSessions[]` with `gatewayPageURL` (or `gatewayUnavailable: true` when SSLCommerz credentials are not configured). |
+| POST | `/orders` | customer | `{ items: [{productId, quantity}], deliveryInfo: {name, phone, address}, paymentMethod: "cod"\|"stripe" }`. The cart is split into one order per store. Subtotal, discount, delivery charge (60 BDT, free ≥1000 BDT) and total are computed on the backend. Stock is decreased atomically inside a MongoDB transaction. For Stripe, the response includes `needsStripePayment: true`; next call `POST /api/payments/stripe/checkout` with the returned order IDs. |
 | GET | `/orders/my` | customer | All orders of the logged-in customer. |
-| PATCH | `/orders/my/:id/cancel` | customer | Cancel an order while `pending`/`confirmed`; restores stock. |
+| PATCH | `/orders/my/:id/cancel` | customer | Cancel an order while `pending`/`confirmed`; restores stock once and refunds paid Stripe orders via Stripe. |
 | GET | `/orders/store` | storeManager | Orders of the manager's store with customer info. |
 | PATCH | `/orders/:id/status` | storeManager | `{ status }` with `pending` → `confirmed` → `ready` → `out-for-delivery` → `delivered` (or `cancelled`). Marking a COD order delivered records a Paid COD transaction. |
-| GET | `/transactions` | admin | All transactions, filter with `?status=Pending\|Paid\|Failed\|Cancelled`. |
-| POST | `/payments/success` | SSLCommerz | Gateway callback. Validates the payment with the SSLCommerz validator API (`val_id`) — never trusts the callback body — then marks the transaction and order Paid and redirects to the frontend result page. |
-| POST | `/payments/fail` | SSLCommerz | Marks the transaction Failed and redirects. |
-| POST | `/payments/cancel` | SSLCommerz | Marks the transaction Cancelled and redirects. |
-| POST | `/payments/ipn` | SSLCommerz | Instant Payment Notification backup validation. |
+| GET | `/transactions` | admin | All transactions, filter with `?status=Pending\|Paid\|Failed\|Cancelled\|Refunded`. |
+| POST | `/payments/stripe/checkout` | customer | `{ orderIds: [...] }`. Creates (or reuses an open) Stripe Checkout Session from server-computed order totals; returns `{ sessionId, url }`. |
+| GET | `/payments/stripe/status` | customer, admin | `?session_id=cs_...`. Read-only verification against the Transaction, Order and Stripe session. Never mutates payment state. |
+| POST | `/payments/stripe/webhook` | Stripe-signed | No JWT; verifies `Stripe-Signature` over the raw body with `STRIPE_WEBHOOK_SECRET`. Applies `checkout.session.completed`, `async_payment_succeeded`, `expired` and `async_payment_failed` idempotently after checking status, amount, currency, customer and order association. |
 
 ## 8. AI Assistant — `/api/ai`
 

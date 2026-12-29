@@ -55,22 +55,24 @@ Database: `greenbasket` (configurable via `DB_NAME`)
 | items[] | Array | { product, name, image, unit, price (charged), regularPrice, quantity, lineTotal } |
 | deliveryInfo | Object | { name, phone, address } |
 | subtotal, discount, deliveryCharge, totalAmount | Number | **computed on the backend only** (delivery 60 BDT, free ≥1000 BTT) |
-| paymentMethod | String | `cod` \| `sslcommerz` |
-| paymentStatus | String | `Unpaid` → `Paid` (COD marked Paid on delivery; online after gateway validation) |
+| paymentMethod | String | `cod` \| `stripe` |
+| paymentStatus | String | `unpaid` → `paid` (COD marked paid on delivery; Stripe after signed webhook), `failed` / `cancelled` / `refunded` |
 | paymentTime | Date | |
 | orderStatus | String | `pending` → `confirmed` → `ready` → `out-for-delivery` → `delivered` / `cancelled` |
+| stripeSessionId, stripePaymentIntentId | String | Stripe Checkout Session (`cs_...`) and PaymentIntent (`pi_...`) IDs |
+| stockRestored | Boolean | Guards against restoring stock twice |
 
 ### transactions
 | Field | Type | Notes |
 | --- | --- | --- |
-| transactionId | String | unique: `TXN-...` (SSLCommerz) or `COD-GB-...` (cash) |
+| transactionId | String | unique: `<cs_id>:<orderNumber>` (Stripe) or `COD-GB-...` (cash) |
 | order | ObjectId → orders | |
 | orderNumber, customerName, customerEmail | String | display copies |
 | customer | ObjectId → users | |
-| amount | Number | |
-| status | String | `Pending` \| `Paid` \| `Failed` \| `Cancelled` |
-| method | String | `sslcommerz` \| `cod` |
-| bankTranId, valId, gatewayStoreId | String | from gateway validation |
+| amount, currency | Number, String | Amount and `BDT` / Stripe currency |
+| status | String | `Pending` \| `Paid` \| `Failed` \| `Cancelled` \| `Refunded` |
+| method | String | `stripe` \| `cod` |
+| stripeSessionId, stripePaymentIntentId | String | Stripe session and payment intent IDs |
 | paymentTime | Date | |
 
 ## Relationships
