@@ -13,6 +13,7 @@ import storeRoutes from './routes/storeRoutes.js';
 import categoryRoutes from './routes/categoryRoutes.js';
 import productRoutes from './routes/productRoutes.js';
 import orderRoutes from './routes/orderRoutes.js';
+import paymentRoutes from './routes/paymentRoutes.js';
 import uploadRoutes from './routes/uploadRoutes.js';
 import aiRoutes from './routes/aiRoutes.js';
 
@@ -29,7 +30,13 @@ app.use(
     credentials: true,
   })
 );
-app.use(express.json({ limit: '2mb' }));
+app.use(
+  express.json({
+    verify: (req, res, buffer) => {
+      req.rawBody = buffer;
+    },
+  })
+);
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
 
@@ -74,10 +81,9 @@ app.get('/api', (req, res) =>
       'GET    /api/orders/store',
       'PATCH  /api/orders/:id/status',
       'GET    /api/transactions',
-      'POST   /api/payments/success',
-      'POST   /api/payments/fail',
-      'POST   /api/payments/cancel',
-      'POST   /api/payments/ipn',
+      'POST   /api/payments/stripe/checkout',
+      'GET    /api/payments/stripe/status',
+      'POST   /api/payments/stripe/webhook',
       'POST   /api/ai/chat',
     ],
   })
@@ -88,7 +94,8 @@ app.use('/api/users', userRoutes);
 app.use('/api/stores', storeRoutes);
 app.use('/api/categories', categoryRoutes);
 app.use('/api/products', productRoutes);
-app.use('/api', orderRoutes); // /api/orders..., /api/payments..., /api/transactions
+app.use('/api', orderRoutes); // /api/orders..., /api/transactions
+app.use('/api', paymentRoutes); // /api/payments/stripe/...
 app.use('/api/upload', uploadRoutes);
 app.use('/api/ai', aiRoutes);
 
