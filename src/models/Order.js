@@ -5,8 +5,8 @@ import mongoose from 'mongoose';
 const orderSchema = new mongoose.Schema(
   {
     orderNumber: { type: String, required: true, unique: true },
-    customer: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true },
-    store: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', required: true },
+    customer: { type: mongoose.Schema.Types.ObjectId, ref: 'User', required: true, index: true },
+    store: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', required: true, index: true },
     items: [
       {
         product: { type: mongoose.Schema.Types.ObjectId, ref: 'Product' },
@@ -28,14 +28,23 @@ const orderSchema = new mongoose.Schema(
     discount: { type: Number, default: 0 },
     deliveryCharge: { type: Number, default: 0 },
     totalAmount: { type: Number, required: true },
-    paymentMethod: { type: String, enum: ['cod', 'sslcommerz'], required: true },
-    paymentStatus: { type: String, enum: ['Unpaid', 'Paid'], default: 'Unpaid' },
+    paymentMethod: { type: String, enum: ['cod', 'stripe'], required: true },
+    paymentStatus: {
+      type: String,
+      enum: ['unpaid', 'paid', 'failed', 'cancelled', 'refunded'],
+      default: 'unpaid',
+      index: true,
+    },
     paymentTime: { type: Date, default: null },
     orderStatus: {
       type: String,
       enum: ['pending', 'confirmed', 'ready', 'out-for-delivery', 'delivered', 'cancelled'],
       default: 'pending',
     },
+    stripeSessionId: { type: String, index: true },
+    stripePaymentIntentId: { type: String, default: '' },
+    // Guards against restoring stock twice on repeated cancellations / webhook retries.
+    stockRestored: { type: Boolean, default: false },
   },
   { timestamps: true }
 );
