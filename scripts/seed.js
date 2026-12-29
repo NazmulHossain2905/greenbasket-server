@@ -93,7 +93,7 @@ async function main() {
   const createAuthUser = async ({ name, email, password, photo, role, managerStatus = 'none', isActive = true, phone = '', address = '' }) => {
     const user = await User.create({ name, email, photo, role, managerStatus, isActive, phone, address, emailVerified: true });
     await mongoose.connection.db.collection('account').insertOne({
-      userId: String(user._id),
+      userId: user._id, // ObjectId, matching @better-auth/mongo-adapter lookups
       providerId: 'credential',
       accountId: String(user._id),
       password: await hashPassword(password),

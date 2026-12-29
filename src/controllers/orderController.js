@@ -206,7 +206,7 @@ export const cancelMyOrder = asyncHandler(async (req, res) => {
         stockRestored: true,
       },
     },
-    { new: true }
+    { returnDocument: 'after' }
   );
 
   if (updated && !order.stockRestored) {
@@ -254,7 +254,7 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
           stockRestored: true,
         },
       },
-      { new: true }
+      { returnDocument: 'after' }
     );
     if (updated && !order.stockRestored) await restoreOrderStock(updated);
     await Transaction.updateMany(

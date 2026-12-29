@@ -146,7 +146,7 @@ export const createCheckoutSession = async ({ orderIds, user }) => {
           paymentTime: null,
         },
       },
-      { upsert: true, new: true, setDefaultsOnInsert: true }
+      { upsert: true, returnDocument: 'after', setDefaultsOnInsert: true }
     );
   }
 
