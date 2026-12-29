@@ -15,7 +15,7 @@
 - [x] Product Details: full info + Add to Cart; logged-out users redirected to login and returned after login; navbar cart count updates instantly
 - [x] Login: email, password, forgot password, Google social login, register link, toasts, redirect to intended route / role dashboard
 - [x] Registration: name, email, photo URL, password (uppercase+lowercase+6 chars validated with visible errors), role selection (Store Manager / Normal User), toasts, redirect to login, Google social login
-- [x] Security (partial — see `docs/STATUS.md`): bcryptjs hashes, backend JWT, protected routes, role-based authorization, httpOnly cookie, secrets in env vars only. **Missing:** short-lived access + refresh rotation, CSRF, no localStorage JWT, manager approval/store assignment, no hash leak on profile update
+- [x] Security (partial — see `docs/STATUS.md`): BetterAuth scrypt + seeded bcryptjs hashes, JWKS-verified short-lived Bearer JWTs (`jose`), protected routes, role-based authorization, HttpOnly BetterAuth session cookie, secrets in env vars only. **Missing:** CSRF hardening, manager approval/store assignment, no hash leak on profile update
 - [x] Admin dashboard: overview (8 stats via aggregation), manage managers (activate/deactivate), manage transactions (filter by payment status), admin profile (view/update)
 - [x] Manager dashboard (store-scoped, ownership enforced on backend): overview (8 stats + charts), My Store (edit/delete products with auto-refresh), Add Products (image upload to local disk, category, store, name, description, price, unit, discounted price, stock + toasts), Manage Orders (status: pending/confirm/cancel/Ready for Delivery/Out for Delivery/delivered), profile
 - [x] Customer dashboard: overview (4 stats + recent orders + chart), My Cart (image, name, store, price, qty +/-, remove, totals, checkout), Checkout (delivery form then payment), My Orders (all fields + cancel), profile
@@ -28,7 +28,7 @@
 - [x] README in both repos (name, purpose, live URL placeholder, features, packages, install, env, commands)
 
 ## Challenge Requirements — feature presence in current code
-- [x] Challenge 1: Custom JWT authentication + role-based authorization (admin/storeManager/customer), backend route protection
+- [x] Challenge 1: BetterAuth + JWKS-verified Bearer JWT authentication + role-based authorization (admin/storeManager/customer), backend route protection
 - [x] Challenge 2: Product search (name) + category filter + availability filter, combined; plus sorting
 - [x] Challenge 3: All dashboard statistics computed with MongoDB aggregation pipelines (no hardcoded data)
 - [x] Challenge 4: Shop pagination with backend page/limit params + page controls
