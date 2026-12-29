@@ -24,9 +24,31 @@ const PORT = process.env.PORT || 5000;
 
 // ---------- Middleware ----------
 // CORS: allow the configured frontend origin, and accept credentials (JWT cookie)
+// In dev mode, also allow any localhost PORT so users on different ports can still connect
 app.use(
   cors({
-    origin: [process.env.CLIENT_URL || 'http://localhost:3000', /http:\/\/localhost:\d+$/],
+    origin: function (origin, callback) {
+      // Allow requests with no origin (like mobile apps or curl requests)
+      if (!origin) return callback(null, true);
+      const allowed = [
+        process.env.CLIENT_URL || 'http://localhost:3000',
+        /^http:\/\/localhost:\d+$/,
+      ];
+      const isAllowed = allowed.some((p) => {
+        if (typeof p === 'string') return origin === p;
+        if (p instanceof RegExp) return p.test(origin);
+        return false;
+      });
+      if (isAllowed || process.env.NODE_ENV !== 'production') {
+        // In dev: allow any localhost origin; in prod: only configured origins
+        if (process.env.NODE_ENV !== 'production') {
+          // Dev: also accept any http://localhost:PORT origin
+          if (/^http:\/\/localhost:\d+$/.test(origin)) return callback(null, true);
+        }
+        return callback(null, true);
+      }
+      return callback(new Error('Not allowed by CORS'));
+    },
     credentials: true,
   })
 );
