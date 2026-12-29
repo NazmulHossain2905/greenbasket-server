@@ -157,7 +157,7 @@ export const adminOverviewStats = asyncHandler(async (req, res) => {
         totalOrders: { $sum: 1 },
         pendingOrders: { $sum: { $cond: [{ $eq: ['$orderStatus', 'pending'] }, 1, 0] } },
         deliveredOrders: { $sum: { $cond: [{ $eq: ['$orderStatus', 'delivered'] }, 1, 0] } },
-        totalRevenue: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'Paid'] }, '$totalAmount', 0] } },
+        totalRevenue: { $sum: { $cond: [{ $eq: ['$paymentStatus', 'paid'] }, '$totalAmount', 0] } },
       },
     },
   ]);
@@ -177,7 +177,7 @@ export const adminOverviewStats = asyncHandler(async (req, res) => {
   ]);
 
   const revenueByStore = await Order.aggregate([
-    { $match: { paymentStatus: 'Paid' } },
+    { $match: { paymentStatus: 'paid' } },
     {
       $group: {
         _id: '$store',

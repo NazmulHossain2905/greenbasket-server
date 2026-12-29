@@ -52,7 +52,7 @@ export const adminOverview = asyncHandler(async (req, res) => {
         totalRevenue: {
           $sum: {
             $cond: [
-              { $eq: ['$paymentStatus', 'Paid'] },
+              { $eq: ['$paymentStatus', 'paid'] },
               '$totalAmount',
               0,
             ],
