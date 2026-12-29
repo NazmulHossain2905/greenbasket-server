@@ -1,10 +1,14 @@
-import { v4 as uuidv4 } from 'uuid';
+import { stripe } from '../config/stripe.js';
 import Order from '../models/Order.js';
 import Product from '../models/Product.js';
 import Store from '../models/Store.js';
 import Transaction from '../models/Transaction.js';
-import User from '../models/User.js';
-import { asyncHandler, success, errorResponse, isValidObjectId } from '../utils/helpers.js';
+import { asyncHandler, success, errorResponse } from '../utils/helpers.js';
+import {
+  createOrderSchema,
+  transactionFilterSchema,
+  validate,
+} from '../validators/orderValidator.js';
 
 const DELIVERY_CHARGE = 60; // flat delivery charge per store order (BDT)
 const FREE_DELIVERY_THRESHOLD = 1000;
@@ -17,31 +21,32 @@ const makeOrderNumber = () =>
   '-' +
   Math.random().toString(36).slice(2, 8).toUpperCase();
 
-// ---------- Customer: place order (COD or SSLCommerz) ----------
+const restoreOrderStock = async (order) => {
+  for (const item of order.items) {
+    if (!item.product) continue;
+    await Product.updateOne({ _id: item.product }, { $inc: { stock: item.quantity } });
+  }
+};
+
+// ---------- Customer: place order (COD or Stripe) ----------
 // All pricing is computed on the BACKEND from the database, never trusted from the client.
 // The cart may contain products from multiple stores; it is split into one order per store.
 export const createOrder = asyncHandler(async (req, res) => {
-  const { items, deliveryInfo, paymentMethod } = req.body;
-  // items: [{ productId, quantity }]
-  if (!Array.isArray(items) || items.length === 0) return errorResponse(res, 'Your cart is empty', 400);
-  if (!['cod', 'sslcommerz'].includes(paymentMethod)) return errorResponse(res, 'Invalid payment method', 400);
-  if (!deliveryInfo || !deliveryInfo.name || !deliveryInfo.phone || !deliveryInfo.address) {
-    return errorResponse(res, 'Delivery name, contact number and address are required', 400);
+  const { items, deliveryInfo, paymentMethod } = validate(createOrderSchema, req.body);
+
+  // Merge duplicate product lines so stock is validated and deducted once per product.
+  const requested = new Map();
+  for (const it of items) {
+    requested.set(it.productId, (requested.get(it.productId) || 0) + it.quantity);
   }
 
-  // Load requested products fresh from the database (validates ids, prices and stock)
-  const ids = items.map((i) => i.productId).filter(isValidObjectId);
-  if (ids.length === 0) return errorResponse(res, 'No valid products in the cart', 400);
-  const products = await Product.find({ _id: { $in: ids } }).populate('store', 'name slug');
+  const products = await Product.find({ _id: { $in: [...requested.keys()] } }).populate('store', 'name slug');
   if (products.length === 0) return errorResponse(res, 'Products not found', 404);
 
-  // Group items by store
   const byStore = new Map();
-  for (const it of items) {
-    const product = products.find((p) => String(p._id) === String(it.productId));
-    if (!product) return errorResponse(res, `Product ${it.productId} not found`, 404);
-    const qty = parseInt(it.quantity, 10);
-    if (!qty || qty < 1) return errorResponse(res, `Invalid quantity for ${product.name}`, 400);
+  for (const [productId, qty] of requested.entries()) {
+    const product = products.find((p) => String(p._id) === productId);
+    if (!product) return errorResponse(res, `Product ${productId} not found`, 404);
     if (product.stock < qty) return errorResponse(res, `Only ${product.stock} ${product.unit} of ${product.name} are available`, 400);
     const key = String(product.store._id);
     if (!byStore.has(key)) byStore.set(key, { store: product.store, items: [] });
@@ -88,37 +93,47 @@ export const createOrder = asyncHandler(async (req, res) => {
               deliveryCharge,
               totalAmount,
               paymentMethod,
-              paymentStatus: 'Unpaid',
+              paymentStatus: 'unpaid',
               orderStatus: 'pending',
             },
           ],
           { session }
         );
 
-        // decrease stock atomically
+        // Decrease stock atomically; abort the whole transaction on oversell.
         for (const { product, qty } of storeItems) {
-          await Product.updateOne({ _id: product._id, stock: { $gte: qty } }, { $inc: { stock: -qty } }, { session });
+          const updated = await Product.updateOne(
+            { _id: product._id, stock: { $gte: qty } },
+            { $inc: { stock: -qty } },
+            { session }
+          );
+          if (updated.modifiedCount !== 1) {
+            const err = new Error(`Only ${product.stock} ${product.unit} of ${product.name} are available`);
+            err.status = 400;
+            throw err;
+          }
         }
 
-        // For online payment create a Pending transaction record now
-        if (paymentMethod === 'sslcommerz') {
+        if (paymentMethod === 'cod') {
           await Transaction.create(
             [
               {
-                transactionId: `TXN-${uuidv4().slice(0, 13).toUpperCase()}`,
+                transactionId: `COD-${order[0].orderNumber}`,
                 order: order[0]._id,
                 orderNumber: order[0].orderNumber,
                 customer: req.user._id,
                 customerName: deliveryInfo.name,
-                customerEmail: req.user.email,
+                customerEmail: req.user.email || '',
                 amount: totalAmount,
+                currency: 'BDT',
                 status: 'Pending',
-                method: 'sslcommerz',
+                method: 'cod',
               },
             ],
             { session }
           );
         }
+
         createdOrders.push(order[0]);
       }
     });
@@ -126,165 +141,21 @@ export const createOrder = asyncHandler(async (req, res) => {
     session.endSession();
   }
 
-  // COD: done — success payload with order numbers
   if (paymentMethod === 'cod') {
     return success(res, { orders: createdOrders, paymentMethod }, 'Order placed successfully (Cash on Delivery)', 201);
   }
 
-  // SSLCommerz: initialize a payment session per store order.
-  // If gateway credentials are not configured yet (placeholder values), the order
-  // is still created (Unpaid) and the frontend is told the gateway is unavailable —
-  // this keeps checkout working in development without faking a payment.
-  const sslConfigured =
-    process.env.SSLCOMMERZ_STORE_ID &&
-    process.env.SSLCOMMERZ_STORE_PASSWORD &&
-    process.env.SSLCOMMERZ_STORE_ID !== 'test_greenbasket' &&
-    process.env.SSLCOMMERZ_STORE_PASSWORD !== 'test_greenbasket_password';
-
-  const sessions = [];
-  if (sslConfigured) {
-  for (const order of createdOrders) {
-    const txn = await Transaction.findOne({ order: order._id, method: 'sslcommerz', status: 'Pending' });
-    const sslcz = new (await import('sslcommerz-lts')).default(
-      process.env.SSLCOMMERZ_STORE_ID,
-      process.env.SSLCOMMERZ_STORE_PASSWORD,
-      process.env.SSLCOMMERZ_SANDBOX !== 'false'
-    );
-    const data = {
-      total_amount: order.totalAmount,
-      currency: 'BDT',
-      tran_id: txn.transactionId,
-      success_url: `${process.env.SERVER_URL}/api/payments/success`,
-      fail_url: `${process.env.SERVER_URL}/api/payments/fail`,
-      cancel_url: `${process.env.SERVER_URL}/api/payments/cancel`,
-      ipn_url: `${process.env.SERVER_URL}/api/payments/ipn`,
-      shipping_method: 'Courier',
-      product_name: `Groceries ${order.orderNumber}`,
-      product_category: 'Grocery',
-      product_profile: 'physical-goods',
-      cus_name: order.deliveryInfo.name,
-      cus_email: req.user.email,
-      cus_add1: order.deliveryInfo.address,
-      cus_add2: '',
-      cus_city: 'Dhaka',
-      cus_state: 'Dhaka',
-      cus_postcode: '1200',
-      cus_country: 'Bangladesh',
-      cus_phone: order.deliveryInfo.phone,
-      cus_fax: '',
-      ship_name: order.deliveryInfo.name,
-      ship_add1: order.deliveryInfo.address,
-      ship_city: 'Dhaka',
-      ship_state: 'Dhaka',
-      ship_postcode: '1200',
-      ship_country: 'Bangladesh',
-      multi_card_name: '',
-      emi_option: 1,
-      num_of_item: order.items.length,
-    };
-    const response = await sslcz.init(data);
-    if (!response || response.status !== 'SUCCESS') {
-      throw Object.assign(new Error(response?.failedreason || 'SSLCommerz payment initialization failed'), { status: 502 });
-    }
-    sessions.push({ orderId: String(order._id), gatewayPageURL: response.GatewayPageURL, transactionId: txn.transactionId });
-  }
-  }
-
-  if (!sslConfigured) {
-    return success(
-      res,
-      { orders: createdOrders, paymentMethod, paymentSessions: [], gatewayUnavailable: true },
-      'Order placed, but the online payment gateway is not configured yet (see server .env SSLCOMMERZ_*). Pay on delivery or contact support.',
-      201
-    );
-  }
-
+  // Stripe: the client next calls POST /api/payments/stripe/checkout with these order IDs.
   return success(
     res,
-    { orders: createdOrders, paymentMethod, paymentSessions: sessions },
-    'Order placed. Redirecting to SSLCommerz for payment',
+    {
+      orders: createdOrders,
+      paymentMethod,
+      needsStripePayment: true,
+    },
+    'Order placed. Continue to Stripe Checkout',
     201
   );
-});
-
-// ---------- Payment callbacks (server-to-server, then redirect to frontend) ----------
-const frontendResult = (path, q) => `${process.env.CLIENT_URL}/dashboard/customer/payment-result?${q}`;
-
-export const paymentSuccess = asyncHandler(async (req, res) => {
-  // SSLCommerz POSTs form data here
-  const body = req.body || {};
-  const tranId = body.tran_id;
-  const valId = body.val_id;
-
-  const txn = await Transaction.findOne({ transactionId: tranId });
-  if (!txn) return res.redirect(frontendResult('success', `status=unknown&tran=${tranId || ''}`));
-
-  const order = await Order.findById(txn.order);
-
-  // SECURITY: never trust the callback payload — validate with SSLCommerz validator API
-  let validated = false;
-  let validation = null;
-  try {
-    const sslcz = new (await import('sslcommerz-lts')).default(
-      process.env.SSLCOMMERZ_STORE_ID,
-      process.env.SSLCOMMERZ_STORE_PASSWORD,
-      process.env.SSLCOMMERZ_SANDBOX !== 'false'
-    );
-    validation = await sslcz.validate({ val_id: valId });
-    validated = validation && validation.status === 'VALID' && String(validation.tran_id) === String(tranId);
-  } catch (e) {
-    validated = false;
-  }
-
-  if (validated) {
-    const now = new Date();
-    txn.status = 'Paid';
-    txn.bankTranId = validation.bank_tran_id || '';
-    txn.valId = validation.val_id || '';
-    txn.gatewayStoreId = validation.store_id || '';
-    txn.paymentTime = now;
-    await txn.save();
-    if (order) {
-      order.paymentStatus = 'Paid';
-      order.paymentTime = now;
-      order.orderStatus = order.orderStatus === 'pending' ? 'confirmed' : order.orderStatus;
-      await order.save();
-    }
-    return res.redirect(frontendResult('success', `status=paid&tran=${tranId}&order=${order ? order.orderNumber : ''}`));
-  }
-
-  txn.status = 'Failed';
-  await txn.save();
-  return res.redirect(frontendResult('success', `status=invalid&tran=${tranId}`));
-});
-
-export const paymentFail = asyncHandler(async (req, res) => {
-  const tranId = (req.body || {}).tran_id;
-  await Transaction.updateOne({ transactionId: tranId }, { status: 'Failed' });
-  return res.redirect(frontendResult('fail', `status=failed&tran=${tranId || ''}`));
-});
-
-export const paymentCancel = asyncHandler(async (req, res) => {
-  const tranId = (req.body || {}).tran_id;
-  await Transaction.updateOne({ transactionId: tranId }, { status: 'Cancelled' });
-  return res.redirect(frontendResult('cancel', `status=cancelled&tran=${tranId || ''}`));
-});
-
-// IPN (Instant Payment Notification) — backup validation endpoint
-export const paymentIPN = asyncHandler(async (req, res) => {
-  const body = req.body || {};
-  if (body.status === 'VALID' && body.val_id) {
-    const txn = await Transaction.findOne({ transactionId: body.tran_id });
-    if (txn && txn.status !== 'Paid') {
-      txn.status = 'Paid';
-      txn.bankTranId = body.bank_tran_id || '';
-      txn.valId = body.val_id;
-      txn.paymentTime = new Date();
-      await txn.save();
-      await Order.updateOne({ _id: txn.order }, { paymentStatus: 'Paid', paymentTime: new Date(), $set: { 'orderStatus': 'confirmed' } });
-    }
-  }
-  return res.status(200).json({ success: true, message: 'IPN received' });
 });
 
 // ---------- Customer: my orders ----------
@@ -303,17 +174,53 @@ export const cancelMyOrder = asyncHandler(async (req, res) => {
   if (!['pending', 'confirmed'].includes(order.orderStatus)) {
     return errorResponse(res, `Order can no longer be cancelled (current status: ${order.orderStatus})`, 400);
   }
-  order.orderStatus = 'cancelled';
-  await order.save();
-  // restore stock
-  for (const item of order.items) {
-    await Product.updateOne({ _id: item.product }, { $inc: { stock: item.quantity } });
+
+  // Refund Stripe payments through Stripe before cancelling the order.
+  if (order.paymentMethod === 'stripe' && order.paymentStatus === 'paid') {
+    if (!stripe || !order.stripePaymentIntentId) {
+      return errorResponse(res, 'Online refund is temporarily unavailable. Please contact support.', 503);
+    }
+    try {
+      await stripe.refunds.create({
+        payment_intent: order.stripePaymentIntentId,
+        reason: 'requested_by_customer',
+      });
+    } catch (error) {
+      console.error(`Stripe refund failed for order ${order.orderNumber}: ${error.message}`);
+      return errorResponse(res, 'Could not process the refund. Please try again later.', 502);
+    }
   }
-  // if it was paid online, mark the transaction cancelled/refundable
-  if (order.paymentStatus === 'Paid') {
-    await Transaction.updateOne({ order: order._id, status: 'Paid' }, { status: 'Cancelled' });
+
+  const updated = await Order.findOneAndUpdate(
+    { _id: order._id, stockRestored: false },
+    {
+      $set: {
+        orderStatus: 'cancelled',
+        paymentStatus:
+          order.paymentMethod === 'stripe' && order.paymentStatus === 'paid'
+            ? 'refunded'
+            : order.paymentStatus === 'unpaid' && order.paymentMethod === 'stripe'
+              ? 'cancelled'
+              : order.paymentStatus,
+        paymentTime: order.paymentMethod === 'stripe' ? new Date() : order.paymentTime,
+        stockRestored: true,
+      },
+    },
+    { new: true }
+  );
+
+  if (updated && !order.stockRestored) {
+    await restoreOrderStock(updated);
   }
-  return success(res, order, 'Order cancelled successfully');
+  await Transaction.updateMany(
+    { order: order._id, status: 'Pending' },
+    { $set: { status: 'Cancelled', paymentTime: new Date() } }
+  );
+  if (order.paymentMethod === 'stripe' && order.paymentStatus === 'paid') {
+    await Transaction.updateMany({ order: order._id }, { $set: { status: 'Refunded' } });
+  }
+
+  return success(res, updated || order, 'Order cancelled successfully');
 });
 
 // ---------- Store Manager: orders of the assigned store ----------
@@ -337,25 +244,34 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
   const order = await Order.findOne({ _id: req.params.id, store: store._id });
   if (!order) return errorResponse(res, 'Order not found for your store', 404);
 
+  if (status === 'cancelled') {
+    const updated = await Order.findOneAndUpdate(
+      { _id: order._id, stockRestored: false },
+      {
+        $set: {
+          orderStatus: 'cancelled',
+          paymentStatus: order.paymentStatus === 'unpaid' ? 'cancelled' : order.paymentStatus,
+          stockRestored: true,
+        },
+      },
+      { new: true }
+    );
+    if (updated && !order.stockRestored) await restoreOrderStock(updated);
+    await Transaction.updateMany(
+      { order: order._id, status: 'Pending' },
+      { $set: { status: 'Cancelled', paymentTime: new Date() } }
+    );
+    return success(res, updated || order, 'Order status updated to cancelled');
+  }
+
   order.orderStatus = status;
   if (status === 'delivered' && order.paymentMethod === 'cod') {
-    order.paymentStatus = 'Paid';
+    order.paymentStatus = 'paid';
     order.paymentTime = new Date();
-    const txn = await Transaction.findOne({ order: order._id, method: 'cod' });
-    if (!txn) {
-      await Transaction.create({
-        transactionId: `COD-${order.orderNumber}`,
-        order: order._id,
-        orderNumber: order.orderNumber,
-        customer: order.customer,
-        customerName: order.deliveryInfo.name,
-        customerEmail: (await User.findById(order.customer))?.email || '',
-        amount: order.totalAmount,
-        status: 'Paid',
-        method: 'cod',
-        paymentTime: new Date(),
-      });
-    }
+    await Transaction.updateMany(
+      { order: order._id, method: 'cod', status: 'Pending' },
+      { $set: { status: 'Paid', paymentTime: order.paymentTime } }
+    );
   }
   await order.save();
   return success(res, order, `Order status updated to ${status}`);
@@ -363,12 +279,12 @@ export const updateOrderStatus = asyncHandler(async (req, res) => {
 
 // ---------- Admin: all transactions with status filter ----------
 export const getTransactions = asyncHandler(async (req, res) => {
-  const { status } = req.query;
-  const query = {};
-  if (status && ['Pending', 'Paid', 'Failed', 'Cancelled'].includes(status)) query.status = status;
+  const { status } = validate(transactionFilterSchema, req.query);
+  const query = status ? { status } : {};
   const transactions = await Transaction.find(query)
     .sort({ createdAt: -1 })
-    .populate('customer', 'name email')
-    .populate('order', 'orderNumber totalAmount paymentMethod');
+    .select(
+      'transactionId orderNumber customerName customerEmail amount currency status method stripeSessionId paymentTime'
+    );
   return success(res, transactions, 'Transactions fetched');
 });

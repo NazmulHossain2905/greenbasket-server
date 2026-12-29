@@ -1,10 +1,6 @@
 import { Router } from 'express';
 import {
   createOrder,
-  paymentSuccess,
-  paymentFail,
-  paymentCancel,
-  paymentIPN,
   getMyOrders,
   cancelMyOrder,
   getStoreOrders,
@@ -14,12 +10,6 @@ import {
 import { protect, allowRoles } from '../middleware/auth.js';
 
 const router = Router();
-
-// Payment callbacks (called by SSLCommerz, no auth)
-router.post('/payments/success', paymentSuccess);
-router.post('/payments/fail', paymentFail);
-router.post('/payments/cancel', paymentCancel);
-router.post('/payments/ipn', paymentIPN);
 
 // Customer
 router.post('/orders', protect, allowRoles('customer'), createOrder);
