@@ -1,6 +1,5 @@
 import User from '../models/User.js';
-import { success, errorResponse } from '../utils/helpers.js';
-import { asyncHandler } from '../middleware/error.js';
+import { asyncHandler, success, errorResponse } from '../utils/helpers.js';
 
 // Get current user profile
 export const getMe = asyncHandler(async (req, res) => {
