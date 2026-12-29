@@ -1,27 +1,43 @@
-import path from 'path';
-import { fileURLToPath } from 'url';
 import fs from 'fs';
 import { asyncHandler, success, errorResponse } from '../utils/helpers.js';
+import { uploadImageToImgBB, ImgBBError } from '../services/imgbbService.js';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const uploadDir = path.join(__dirname, '..', '..', 'uploads');
-if (!fs.existsSync(uploadDir)) fs.mkdirSync(uploadDir, { recursive: true });
+const MAX_FILE_SIZE = 5 * 1024 * 1024; // 5 MB
+const ALLOWED_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 // POST /api/upload (multipart form-data, field "image")
-// Saves the file locally and returns its public URL (/uploads/<filename>).
+// Forwards the file to ImgBB and returns the hosted URL (never touches local disk).
 export const uploadImage = asyncHandler(async (req, res) => {
   if (!req.file) return errorResponse(res, 'No image file received (expected multipart field "image")', 400);
 
-  const allowed = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
-  if (!allowed.includes(req.file.mimetype)) {
-    fs.unlinkSync(req.file.path);
+  if (!ALLOWED_TYPES.has(req.file.mimetype)) {
     return errorResponse(res, 'Only JPG, PNG, WEBP or GIF images are allowed', 400);
   }
-  if (req.file.size > 5 * 1024 * 1024) {
-    fs.unlinkSync(req.file.path);
+  if (req.file.size > MAX_FILE_SIZE) {
     return errorResponse(res, 'Image must be smaller than 5MB', 400);
   }
 
-  const url = `${req.protocol}://${req.get('host')}/uploads/${req.file.filename}`;
-  return success(res, { url, filename: req.file.filename }, 'Image uploaded successfully', 201);
+  try {
+    const hosted = await uploadImageToImgBB(req.file.buffer, req.file.originalname);
+    return success(
+      res,
+      {
+        url: hosted.url,
+        displayUrl: hosted.displayUrl,
+        thumbUrl: hosted.thumbUrl,
+        hosted: hosted.hosted,
+      },
+      'Image uploaded successfully',
+      201
+    );
+  } catch (err) {
+    if (err instanceof ImgBBError) {
+      return errorResponse(res, err.message, err.status);
+    }
+    // Fallback for anything unexpected — clean up any temp file Multer wrote.
+    if (req.file.path && fs.existsSync(req.file.path)) {
+      try { fs.unlinkSync(req.file.path); } catch { /* ignore */ }
+    }
+    return errorResponse(res, 'Could not upload the image. Please try again.', 502);
+  }
 });
