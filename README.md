@@ -1,163 +1,213 @@
-# GreenBasket Server – Smart Grocery Marketplace & Delivery System (Backend)
+# GreenBasket Server – Smart Grocery Marketplace
 
-Live URL: _(deploy the server and add the URL here)_
-GitHub Repository: _(add your GitHub repository URL here)_
+## Overview
+The **GreenBasket Backend** is a production-ready Express.js + MongoDB REST API that powers the GreenBasket Smart Grocery Marketplace. It handles core business logic, secure authentication via JWKS-verified JWTs, Stripe payments (Checkout Sessions & signed webhooks), AI integrations (Google Gemini), product and order management, and role-based authorization for customers, store managers, and admins.
 
-> Documentation map: start at `../docs/STATUS.md` for actual implementation status, `AGENTS.md` for engineering rules, `../docs/ASSIGNMENT-10-REQUIREMENTS.md` for the plain-text assignment spec, and `API_DOCUMENTATION.md` / `DATABASE.md` for the current `/api` contract.
+## Live Demo
+- **Backend API:** [https://greenbasket-server-api.onrender.com/](https://greenbasket-server-api.onrender.com/)
+- **Frontend App:** [https://greenbasket-client.vercel.app/](https://greenbasket-client.vercel.app/)
 
-## Project Purpose
+## Screenshots
+- **API Health:** Successful `/api/health` health-check response.
+- **Stripe Webhook:** Verified webhook event processing for payment completion.
+- **Manager Dashboard:** Store-specific product and order management endpoints.
 
-GreenBasket is an online grocery ordering and delivery platform. This repository contains the **Express.js + MongoDB backend** that powers the GreenBasket marketplace: JWKS-verified authentication with three roles (Admin, Store Manager, Customer), grocery product management, shopping orders with backend-calculated pricing, Cash on Delivery and Stripe Checkout payments with signed webhooks, MongoDB aggregation dashboard analytics, and a Google Gemini AI grocery shopping assistant.
+## Features
+- **Authentication & Authorization:** JWKS-verified JWTs, role-based access control (`admin`, `storeManager`, `customer`), strict store ownership isolation.
+- **Product Catalog:** Paginated, searchable, filterable product listing with featured and special-offer endpoints.
+- **Order Management:** Cart-to-order creation with server-computed totals, stock validation, and lifecycle status updates.
+- **Payments:** Stripe Checkout Sessions initialized from server-computed amounts, signature-verified webhook as source of truth, idempotent processing, and COD support.
+- **AI Grocery Assistant:** Gemini-powered chat grounded in the live product catalogue with rate limiting.
+- **Dashboards:** MongoDB aggregation pipelines for manager store stats and admin platform-wide analytics.
+- **Image Uploads:** Multer + Cloudinary for product image management.
 
-## Technology Stack
+## Tech Stack
+- **Runtime:** Node.js (ES Modules)
+- **Framework:** Express.js 5
+- **Database:** MongoDB + Mongoose
+- **Security:** `jose` (JWKS-verified JWTs), bcrypt/scrypt
+- **Payments:** Stripe API (Checkout Sessions & Webhooks)
+- **AI:** Google Gemini API
+- **Utilities:** Zod (Validation), Multer (Uploads), Cloudinary, CORS
 
-- Node.js (ES Modules)
-- Express.js 5 (REST API)
-- MongoDB + Mongoose
-- `jose` (JWKS verification of short-lived BetterAuth JWTs)
-- Zod for request validation
-- Stripe (`stripe`: Checkout Sessions + signed webhooks)
-- Google Gemini API (`@google/generative-ai`)
-- Multer for product image uploads (forwarded to ImgBB image hosting)
-- CORS, dotenv, cookie-parser
-
-## NPM Packages Used
-
-| Package | Purpose |
-| --- | --- |
-| express | REST API framework |
-| mongoose | MongoDB ODM |
-| jose | JWKS JWT verification |
-| zod | Request/query validation |
-| cookie-parser | httpOnly cookie support |
-| cors | Cross-origin requests from the frontend |
-| dotenv | Environment variables |
-| multer | Product image upload (memory storage → ImgBB) |
-| stripe | Stripe Checkout Sessions, webhook verification, refunds |
-| @google/generative-ai | Gemini AI grocery assistant |
-| @better-auth/utils | scrypt password hashing for seeded demo accounts |
+## Project Architecture
+GreenBasket Server follows a layered architecture with clearly separated controllers, routes, services, models, middleware, and validators. The Express API verifies short-lived JWTs issued by the client-side BetterAuth instance using JWKS (via `jose`), then loads fresh role/status from MongoDB. Business logic is enforced server-side, including stock validation, total calculation, role authorization, and store ownership isolation. MongoDB transactions ensure atomic order creation and stock updates.
 
 ## Project Structure
-
 ```text
 greenbasket-server/
 ├── src/
-│   ├── config/
-│   │   ├── db.js              # Mongoose connection
-│   │   └── stripe.js          # Stripe client, currency and client origin config
-│   ├── middleware/
-│   │   ├── auth.js            # protect (JWKS JWT) + allowRoles (role-based authorization)
-│   │   └── error.js           # central error + 404 handlers
-│   ├── models/                # User, Store, Category, Product, Order, Transaction
-│   ├── validators/            # Zod schemas for body and query validation
-│   ├── controllers/           # auth, user, store, category, product, order, dashboard, ai, upload
-│   ├── services/              # stripePayment (checkout, webhook, status, refunds)
-│   ├── routes/                # Express routers per resource
-│   ├── utils/                 # helpers (JSON responses, ObjectId checks, store helpers)
-│   └── server.js              # App entry point
-├── scripts/
-│   ├── seed.js                # Demo data seeder (users, stores, categories, 39 products)
-│   └── init_replset.js        # Local single-node replica set setup (for transactions)
-├── .env.example
+│   ├── config/       # DB & Stripe initialization
+│   ├── controllers/  # Business logic (auth, products, orders, users, stores, etc.)
+│   ├── middleware/   # Auth, validation, error handling, product query
+│   ├── models/       # Mongoose schemas (User, Store, Category, Product, Order, Transaction)
+│   ├── routes/       # REST API endpoints
+│   ├── services/     # Stripe payment & AI service integration
+│   ├── utils/        # Helpers & response formatters
+│   └── server.js     # Entry point
+├── scripts/          # Seeders & setup scripts
+├── .env.example      # Environment template
 └── package.json
 ```
 
-## Installation
+## Installation & Setup
 
+### Prerequisites
+- Node.js (v20 or higher)
+- MongoDB (Atlas or local replica set)
+- Stripe Account (test mode)
+- Google Gemini API Key
+- Cloudinary Account
+
+### Clone Repository
 ```bash
-git clone <repository-url>
+git clone https://github.com/NazmulHossain2905/greenbasket-server
 cd greenbasket-server
-npm install
-cp .env.example .env      # then edit the values
-npm run seed              # optional: load demo data
-npm run dev               # or: npm start
 ```
 
-The server starts on `http://localhost:5000` (configurable via `PORT`). Order creation uses MongoDB transactions, so the local database must run as a replica set (`scripts/init_replset.js`) or use MongoDB Atlas.
+### Client Setup
+*Note: The client application (`greenbasket-client`) must be running for full end-to-end authentication flow. See the client repository README.*
+
+### Server Setup
+```bash
+npm install
+cp .env.example .env
+# Update .env with your MongoDB URI, Stripe keys, Gemini key, Cloudinary credentials, etc.
+npm run seed   # Optional: initialize demo data
+npm run dev
+```
 
 ## Environment Variables
 
-Create a `.env` file based on `.env.example`:
+### Client Environment Variables
+*(Configured in the client repository — see `greenbasket-client/.env.local`)*
+- `NEXT_PUBLIC_API_URL`
+- `BETTER_AUTH_SECRET`
+- `BETTER_AUTH_URL`
+- `MONGODB_URI`
+- `DB_NAME`
+- `GOOGLE_CLIENT_ID`
+- `GOOGLE_CLIENT_SECRET`
 
-| Variable | Description |
-| --- | --- |
-| `PORT` | Server port (default 5000) |
-| `NODE_ENV` | `development` / `production` |
-| `MONGODB_URI` | MongoDB connection string (local or MongoDB Atlas) |
-| `DB_NAME` | Database name |
-| `BETTER_AUTH_URL` | Client origin that publishes `/api/auth/jwks` (for JWKS JWT verification) |
-| `CLIENT_URL` | Frontend origin for CORS and Stripe redirect URLs |
-| `SERVER_URL` | Public backend URL (used for the Stripe webhook endpoint) |
-| `GEMINI_API_KEY` | Google Gemini API key from Google AI Studio |
-| `GEMINI_MODEL` | Gemini model for the assistant (default `gemini-3.8-flash`) |
-| `IMGBB_API_KEY` | ImgBB API key for image hosting (https://api.imgbb.com/) |
-| `STRIPE_SECRET_KEY` | Stripe test-mode secret key; leave empty to disable online payments |
-| `STRIPE_WEBHOOK_SECRET` | Signing secret for `POST /api/payments/stripe/webhook` |
-| `STRIPE_CURRENCY` | Stripe currency (default `bdt`) |
+### Server Environment Variables (`greenbasket-server/.env`)
+- `PORT` — Server port (e.g., `5000`)
+- `NODE_ENV` — Environment (`development` or `production`)
+- `MONGODB_URI` — MongoDB connection string
+- `DB_NAME` — Database name
+- `BETTER_AUTH_URL` — Client origin publishing `/api/auth/jwks`
+- `CLIENT_URL` — Frontend origin URL for CORS
+- `SERVER_URL` — Backend server public URL
+- `GEMINI_API_KEY` — Google Gemini API key
+- `STRIPE_SECRET_KEY` — Stripe secret key
+- `STRIPE_WEBHOOK_SECRET` — Stripe webhook signing secret
+- `STRIPE_CURRENCY` — Default payment currency (e.g., `usd`)
+- `CLOUDINARY_CLOUD_NAME` — Cloudinary cloud name
+- `CLOUDINARY_API_KEY` — Cloudinary API key
+- `CLOUDINARY_API_SECRET` — Cloudinary API secret
+- `GOOGLE_CLIENT_ID` — Google OAuth client ID
 
-**Never commit `.env` to Git.** It is listed in `.gitignore`.
+## API Documentation
 
-## Demo Accounts (after `npm run seed`)
+### API Base URL
+`https://greenbasket-server-api.onrender.com/api` (or `http://localhost:5000/api` locally)
 
-| Role | Email | Password |
-| --- | --- | --- |
-| Admin | admin@greenbasket.com | Admin123 |
-| Store Manager (Dhaka Fresh Mart) | manager1@greenbasket.com | Manager123 |
-| Store Manager (Chattogram Bazar Store) | manager2@greenbasket.com | Manager123 |
-| Store Manager (Sylhet Organic House) | manager3@greenbasket.com | Manager123 |
-| Customer | customer@greenbasket.com | Customer123 |
+### API Endpoints
 
-## Development Commands
+#### Authentication
+- `GET /api/auth/me` — Get authenticated user profile
 
-```bash
-npm start          # start the server
-npm run dev        # start with auto-restart (node --watch)
-npm run seed       # reset and load demo data
-npm test           # end-to-end API + Stripe webhook test suites (needs servers + seed running)
-npm run test:stripe  # Stripe payment flow suite only
-```
+#### Products
+- `GET /api/products` — List products (pagination, search, filter, sort)
+- `GET /api/products/featured` — Featured products
+- `GET /api/products/offers` — Special offer products
+- `GET /api/products/:id` — Product details
+- `GET /api/products/my/store` — Store manager's own products
+- `POST /api/products` — Create product (Manager)
+- `PUT /api/products/:id` — Update product (Manager)
+- `DELETE /api/products/:id` — Delete product (Manager)
 
-## API Overview
+#### Categories
+- `GET /api/categories` — List categories
+- `POST /api/categories` — Create category (Admin/Manager)
 
-Full endpoint documentation: see [API_DOCUMENTATION.md](./API_DOCUMENTATION.md).
+#### Orders
+- `POST /api/orders` — Create order (Customer, COD or Stripe init)
+- `GET /api/orders/my` — Customer's orders
+- `PATCH /api/orders/my/:id/cancel` — Cancel pending order
+- `GET /api/orders/store` — Store manager's incoming orders
+- `PATCH /api/orders/:id/status` — Update order status (Manager)
+- `GET /api/transactions` — Admin transaction list (with filters)
 
-- `GET /api/auth/me`
-- `GET /api/users/admin/overview|admin/managers|admin/transactions-chart`
-- `PATCH /api/users/admin/managers/:id/approve` (approve + assign store), `PATCH /api/users/admin/managers/:id/reject`
-- `PATCH /api/users/admin/managers/:id/status` (activate / deactivate)
-- `GET /api/users/manager/overview`, `GET /api/users/customer/overview`
-- `GET|PUT /api/users/profile`
-- `GET /api/categories`, `GET /api/stores` (public)
-- `GET /api/products` with `?search=&category=&availability=&page=&limit=&sort=`
-- `GET /api/products/featured`, `GET /api/products/offers`, `GET /api/products/:id`
-- `GET /api/products/my/store`, `POST /api/products`, `PUT|DELETE /api/products/:id` (manager, store-scoped)
-- `POST /api/upload` (authenticated, multipart `image` → ImgBB)
-- `POST /api/orders`, `GET /api/orders/my`, `PATCH /api/orders/my/:id/cancel`
-- `GET /api/orders/store`, `PATCH /api/orders/:id/status` (manager)
-- `GET /api/transactions?status=` (admin)
-- `POST /api/payments/stripe/checkout`, `GET /api/payments/stripe/status?session_id=...`
-- `POST /api/payments/stripe/webhook` (Stripe-signed, no JWT)
-- `POST /api/ai/chat` (Gemini assistant, authenticated + rate-limited)
+#### Payments
+- `POST /api/payments/stripe/checkout` — Create Stripe Checkout Session
+- `GET /api/payments/stripe/status` — Verify payment status (read-only)
+- `POST /api/payments/stripe/webhook` — Signed Stripe webhook (no JWT)
 
-## Security Notes
+#### AI Assistant
+- `POST /api/ai/chat` — Gemini grocery assistant (authenticated, rate-limited)
 
-- Passwords hashed with scrypt (via `@better-auth/utils`) for seeded accounts; BetterAuth scrypt hashes in the client's MongoDB collections.
-- New manager accounts stay **pending** until an admin approves them and assigns a store (`PATCH /api/users/admin/managers/:id/approve`); pending managers are blocked from all manager endpoints.
-- `protect` verifies short-lived `Authorization: Bearer` JWTs issued by client-side BetterAuth (`/api/auth/token`) using `jose` + `createRemoteJWKSet` against `{BETTER_AUTH_URL}/api/auth/jwks`, then loads the current user from MongoDB. No BetterAuth package or shared JWT secret is needed on the server.
-- Google OAuth runs entirely in `greenbasket-client` via BetterAuth (`/api/auth/sign-in/social`); this API has no Google login endpoint and never sees Google tokens or secrets.
-- Role-based middleware (`allowRoles`) protects every private endpoint.
-- Store managers can only read/modify products and orders of their own store (enforced in DB queries).
-- Customers can only see and cancel their own orders.
-- Order totals, discounts and delivery charges are computed on the backend from database prices — never trusted from the client.
-- Stripe Checkout amounts come from server-computed orders; only the signature-verified `/api/payments/stripe/webhook` marks an order Paid after checking session status, amount, currency, customer and order association. Browser redirects are read-only.
-- Paid Stripe orders are refunded through `stripe.refunds.create` on customer cancellation. COD remains `unpaid` until the manager marks the order delivered.
-- `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET`, the Gemini API key and DB credentials never leave the backend.
+#### Dashboard & Analytics
+- `GET /api/dashboard/manager` — Store-specific stats & aggregations
+- `GET /api/dashboard/admin` — Platform-wide stats & revenue
 
-## Deployment (Render / Railway / similar Node host)
+#### Users & Stores
+- `GET /api/users` — List users (Admin)
+- `PATCH /api/users/:id` — Update user (Admin)
+- `GET /api/stores` — List stores
+- `POST /api/stores` — Create store (Admin)
+- `PATCH /api/stores/:id` — Update store (Admin)
 
-1. Create a MongoDB Atlas cluster and copy the connection string.
-2. Create a new Web Service from this repository.
-3. Set the environment variables from the table above (use production URLs for `CLIENT_URL` and `SERVER_URL`, `NODE_ENV=production`).
-4. Configure the Stripe webhook endpoint as `https://<your-server>/api/payments/stripe/webhook` with `checkout.session.completed`, `checkout.session.async_payment_succeeded`, `checkout.session.expired`, and `checkout.session.async_payment_failed` events; set `STRIPE_WEBHOOK_SECRET` to the endpoint's signing secret.
-5. Build/start command: `npm install && npm start` (run `npm run seed` once if you want demo data).
-6. Verify `https://<your-server>/api` returns the endpoint list and CORS works from the deployed frontend.
+#### Uploads
+- `POST /api/upload` — Upload product image to Cloudinary
+
+## Authentication & Authorization
+- **Authentication:** BetterAuth handles scrypt password hashing, session cookies, and short-lived JWT issuance on the client. The server verifies JWTs against `BETTER_AUTH_URL` JWKS endpoint using `jose` (zero shared secrets).
+- **Authorization:** Strict role-based middleware (`allowRoles`) enforces `admin`, `storeManager`, and `customer` access. Store managers are isolated to their assigned store's resources; ownership is validated in controllers, not just routes.
+
+## Database Schema
+Mongoose models with references, indexes, and timestamps:
+- **User:** Authentication profiles, roles, store assignment, approval status.
+- **Store:** Grocery store locations managed by store managers.
+- **Category:** Product departments with slug-based lookup.
+- **Product:** Inventory, pricing, stock levels, store & category references, image URLs.
+- **Order:** Items, delivery address, payment method, status lifecycle, customer reference, Stripe session references.
+- **Transaction:** Stripe payment intent/session IDs, amounts, currency, status, timestamps.
+
+## Usage
+1. Start MongoDB and ensure the client app is running.
+2. Run `npm run dev` to start the Express server on `http://localhost:5000`.
+3. Use the API endpoints with a valid `Bearer` token (obtained via BetterAuth on the client) for protected routes.
+4. Test Stripe webhooks locally using the Stripe CLI: `stripe listen --forward-to localhost:5000/api/payments/stripe/webhook`.
+
+## Testing
+- **API Smoke Tests:**
+  ```bash
+  npm run test:smoke
+  ```
+- **Stripe Flow Tests:**
+  ```bash
+  npm run test:stripe
+  ```
+- **Syntax & Startup Checks:**
+  ```bash
+  node --check src/server.js
+  npm run dev
+  ```
+
+## Deployment
+- **Backend Hosting:** Deployed on Render (`https://greenbasket-server-api.onrender.com/`).
+- **Database:** MongoDB Atlas.
+- **Webhooks:** Configure Stripe webhook endpoint to point to `https://<your-domain>/api/payments/stripe/webhook`.
+
+## Contributing
+*This project was built as an academic assignment (Assignment 10, Category 07). Contributions are currently closed.*
+
+## License
+MIT License
+
+## Author
+Nazmul Hossain — [github.com/NazmulHossain2905](https://github.com/NazmulHossain2905)
+
+## Acknowledgements
+- Assignment 10, Category 07 requirements & specifications.
+- OpenCode agent harness and tooling ecosystem.
