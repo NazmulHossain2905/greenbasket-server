@@ -4,8 +4,8 @@
 The **GreenBasket Backend** is a production-ready Express.js + MongoDB REST API that powers the GreenBasket Smart Grocery Marketplace. It handles core business logic, secure authentication via JWKS-verified JWTs, Stripe payments (Checkout Sessions & signed webhooks), AI integrations (Google Gemini), product and order management, and role-based authorization for customers, store managers, and admins.
 
 ## Live Demo
-- **Backend API:** [https://greenbasket-server-api.onrender.com/](https://greenbasket-server-api.onrender.com/)
-- **Frontend App:** [https://greenbasket-client.vercel.app/](https://greenbasket-client.vercel.app/)
+- **Backend API:** [https://greenbasket-apis.vercel.app/](https://greenbasket-apis.vercel.app/)
+- **Frontend App:** [https://greenbasket-online.vercel.app/](https://greenbasket-online.vercel.app/)
 
 ## Screenshots
 - **API Health:** Successful `/api/health` health-check response.
@@ -109,7 +109,7 @@ npm run dev
 ## API Documentation
 
 ### API Base URL
-`https://greenbasket-server-api.onrender.com/api` (or `http://localhost:5000/api` locally)
+`https://greenbasket-apis.vercel.app/api` (or `http://localhost:5000/api` locally)
 
 ### API Endpoints
 
@@ -195,7 +195,7 @@ Mongoose models with references, indexes, and timestamps:
   ```
 
 ## Deployment
-- **Backend Hosting:** Deployed on Render (`https://greenbasket-server-api.onrender.com/`).
+- **Backend Hosting:** Deployed on Vercel (`https://greenbasket-apis.vercel.app/`).
 - **Database:** MongoDB Atlas.
 - **Webhooks:** Configure Stripe webhook endpoint to point to `https://<your-domain>/api/payments/stripe/webhook`.
 
