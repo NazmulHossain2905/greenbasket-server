@@ -15,12 +15,11 @@ GreenBasket is an online grocery ordering and delivery platform. This repository
 - Express.js 5 (REST API)
 - MongoDB + Mongoose
 - `jose` (JWKS verification of short-lived BetterAuth JWTs)
-- `bcryptjs` for legacy seeded credential hashes
 - Zod for request validation
 - Stripe (`stripe`: Checkout Sessions + signed webhooks)
 - Google Gemini API (`@google/generative-ai`)
-- Multer for product image uploads
-- CORS, dotenv, cookie-parser, uuid
+- Multer for product image uploads (forwarded to ImgBB image hosting)
+- CORS, dotenv, cookie-parser
 
 ## NPM Packages Used
 
@@ -28,16 +27,15 @@ GreenBasket is an online grocery ordering and delivery platform. This repository
 | --- | --- |
 | express | REST API framework |
 | mongoose | MongoDB ODM |
-| bcryptjs | Password hashing for seeded accounts |
 | jose | JWKS JWT verification |
 | zod | Request/query validation |
 | cookie-parser | httpOnly cookie support |
 | cors | Cross-origin requests from the frontend |
 | dotenv | Environment variables |
-| multer | Product image upload |
-| uuid | Unique identifiers |
+| multer | Product image upload (memory storage → ImgBB) |
 | stripe | Stripe Checkout Sessions, webhook verification, refunds |
 | @google/generative-ai | Gemini AI grocery assistant |
+| @better-auth/utils | scrypt password hashing for seeded demo accounts |
 
 ## Project Structure
 
@@ -91,6 +89,8 @@ Create a `.env` file based on `.env.example`:
 | `CLIENT_URL` | Frontend origin for CORS and Stripe redirect URLs |
 | `SERVER_URL` | Public backend URL (used for the Stripe webhook endpoint) |
 | `GEMINI_API_KEY` | Google Gemini API key from Google AI Studio |
+| `GEMINI_MODEL` | Gemini model for the assistant (default `gemini-3.8-flash`) |
+| `IMGBB_API_KEY` | ImgBB API key for image hosting (https://api.imgbb.com/) |
 | `STRIPE_SECRET_KEY` | Stripe test-mode secret key; leave empty to disable online payments |
 | `STRIPE_WEBHOOK_SECRET` | Signing secret for `POST /api/payments/stripe/webhook` |
 | `STRIPE_CURRENCY` | Stripe currency (default `bdt`) |
@@ -110,9 +110,11 @@ Create a `.env` file based on `.env.example`:
 ## Development Commands
 
 ```bash
-npm start        # start the server
-npm run dev      # start with auto-restart (node --watch)
-npm run seed     # reset and load demo data
+npm start          # start the server
+npm run dev        # start with auto-restart (node --watch)
+npm run seed       # reset and load demo data
+npm test           # end-to-end API + Stripe webhook test suites (needs servers + seed running)
+npm run test:stripe  # Stripe payment flow suite only
 ```
 
 ## API Overview
@@ -121,24 +123,26 @@ Full endpoint documentation: see [API_DOCUMENTATION.md](./API_DOCUMENTATION.md).
 
 - `GET /api/auth/me`
 - `GET /api/users/admin/overview|admin/managers|admin/transactions-chart`
-- `PATCH /api/users/admin/managers/:id/status`
+- `PATCH /api/users/admin/managers/:id/approve` (approve + assign store), `PATCH /api/users/admin/managers/:id/reject`
+- `PATCH /api/users/admin/managers/:id/status` (activate / deactivate)
 - `GET /api/users/manager/overview`, `GET /api/users/customer/overview`
 - `GET|PUT /api/users/profile`
 - `GET /api/categories`, `GET /api/stores` (public)
 - `GET /api/products` with `?search=&category=&availability=&page=&limit=&sort=`
 - `GET /api/products/featured`, `GET /api/products/offers`, `GET /api/products/:id`
 - `GET /api/products/my/store`, `POST /api/products`, `PUT|DELETE /api/products/:id` (manager, store-scoped)
-- `POST /api/upload` (manager, multipart `image`)
+- `POST /api/upload` (authenticated, multipart `image` → ImgBB)
 - `POST /api/orders`, `GET /api/orders/my`, `PATCH /api/orders/my/:id/cancel`
 - `GET /api/orders/store`, `PATCH /api/orders/:id/status` (manager)
 - `GET /api/transactions?status=` (admin)
 - `POST /api/payments/stripe/checkout`, `GET /api/payments/stripe/status?session_id=...`
 - `POST /api/payments/stripe/webhook` (Stripe-signed, no JWT)
-- `POST /api/ai/chat` (Gemini assistant)
+- `POST /api/ai/chat` (Gemini assistant, authenticated + rate-limited)
 
 ## Security Notes
 
-- Passwords hashed with bcrypt (10 rounds) for seeded accounts; BetterAuth scrypt hashes in the client's MongoDB collections.
+- Passwords hashed with scrypt (via `@better-auth/utils`) for seeded accounts; BetterAuth scrypt hashes in the client's MongoDB collections.
+- New manager accounts stay **pending** until an admin approves them and assigns a store (`PATCH /api/users/admin/managers/:id/approve`); pending managers are blocked from all manager endpoints.
 - `protect` verifies short-lived `Authorization: Bearer` JWTs issued by client-side BetterAuth (`/api/auth/token`) using `jose` + `createRemoteJWKSet` against `{BETTER_AUTH_URL}/api/auth/jwks`, then loads the current user from MongoDB. No BetterAuth package or shared JWT secret is needed on the server.
 - Google OAuth runs entirely in `greenbasket-client` via BetterAuth (`/api/auth/sign-in/social`); this API has no Google login endpoint and never sees Google tokens or secrets.
 - Role-based middleware (`allowRoles`) protects every private endpoint.

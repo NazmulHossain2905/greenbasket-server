@@ -1,5 +1,4 @@
-import User from '../models/User.js';
-import { asyncHandler, success, errorResponse } from '../utils/helpers.js';
+import { asyncHandler, success, errorResponse, publicUser } from '../utils/helpers.js';
 
 // Get current user profile
 export const getMe = asyncHandler(async (req, res) => {
@@ -7,5 +6,5 @@ export const getMe = asyncHandler(async (req, res) => {
   if (!req.user) {
     return errorResponse(res, 'User not found', 404);
   }
-  return success(res, req.user, 'User profile retrieved successfully');
+  return success(res, publicUser(req.user), 'User profile retrieved successfully');
 });

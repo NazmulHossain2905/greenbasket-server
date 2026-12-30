@@ -10,3 +10,12 @@ export const errorResponse = (res, message = 'Something went wrong', status = 40
 export const asyncHandler = (fn) => (req, res, next) => Promise.resolve(fn(req, res, next)).catch(next);
 
 export const isValidObjectId = (id) => mongoose.Types.ObjectId.isValid(id);
+
+// Plain user object safe for API responses (never expose password or reset tokens)
+export const publicUser = (user) => {
+  const o = user?.toObject ? user.toObject({ virtuals: true }) : { ...(user || {}) };
+  delete o.password;
+  delete o.resetToken;
+  delete o.resetTokenExpires;
+  return o;
+};

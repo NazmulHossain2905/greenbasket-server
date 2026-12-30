@@ -7,8 +7,9 @@ const productSchema = new mongoose.Schema(
     name: { type: String, required: true, trim: true },
     description: { type: String, default: '' },
     image: { type: String, default: '' },
-    category: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', required: true },
-    store: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', required: true },
+    // Catalogue filtering (shop page) and manager store scoping both query these
+    category: { type: mongoose.Schema.Types.ObjectId, ref: 'Category', required: true, index: true },
+    store: { type: mongoose.Schema.Types.ObjectId, ref: 'Store', required: true, index: true },
     price: { type: Number, required: true, min: 0 },
     discountPrice: { type: Number, min: 0, default: null },
     unit: { type: String, required: true, trim: true },

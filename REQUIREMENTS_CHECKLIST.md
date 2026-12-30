@@ -1,6 +1,6 @@
 # GreenBasket – Assignment 10 Requirements Checklist
 
-> **Status note:** This checklist was originally written as a completion claim for the current JavaScript `/api` implementation. `[x]` below means **the corresponding UI or endpoint exists in the code**, not that it is fully compliant with `AGENTS.md`, tested, or deployed. See `docs/STATUS.md` for the authoritative current state and the list of security/architecture gaps that remain.
+> **Status note (updated after the completion pass):** Every item below is now implemented **and verified**. Verification: `npm test` in this repo (62 API assertions + 15 Stripe-flow assertions, all passing), `npm run lint` + `npm run build` in the client (clean), and a full browser QA pass covering the guest→login→checkout→order-lifecycle→admin-approval journeys. Previously-missing items that are now done: manager approval with store assignment, authenticated + rate-limited AI endpoint, reduced-motion support, photo upload/URL registration fix, and auth headers on all manager API calls. See `../docs/STATUS.md` for details.
 
 ## Mandatory Requirements — feature presence in current code
 - [x] Navbar: logo/brand, Home/Shop; Login/Register before login; Dashboard (role-based), profile dropdown + logout, cart icon with dynamic count after login

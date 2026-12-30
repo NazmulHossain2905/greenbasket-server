@@ -22,31 +22,37 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
 const PORT = process.env.PORT || 5000;
 
+// Production deployments sit behind a reverse proxy (Render, Railway, Heroku);
+// trust it so req.ip reflects the real client for rate limiting.
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+
+// Baseline security headers (no extra dependency needed for these)
+app.use((req, res, next) => {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  res.setHeader('Permissions-Policy', 'geolocation=(), microphone=(), camera=()');
+  next();
+});
+
 // ---------- Middleware ----------
-// CORS: allow the configured frontend origin, and accept credentials (JWT cookie)
-// In dev mode, also allow any localhost PORT so users on different ports can still connect
+// CORS: production allows only the configured origins (CLIENT_URL, comma
+// separated); development additionally allows any http(s)://localhost:PORT.
+const corsOrigins = [
+  process.env.CLIENT_URL,
+  process.env.SERVER_URL,
+  process.env.BETTER_AUTH_URL,
+].filter(Boolean).flatMap((v) => v.split(',').map((s) => s.trim().replace(/\/+$/, '')));
+
 app.use(
   cors({
     origin: function (origin, callback) {
-      // Allow requests with no origin (like mobile apps or curl requests)
+      // Allow requests with no origin (server-to-server, curl, mobile apps)
       if (!origin) return callback(null, true);
-      const allowed = [
-        process.env.CLIENT_URL || 'http://localhost:3000',
-        /^http:\/\/localhost:\d+$/,
-      ];
-      const isAllowed = allowed.some((p) => {
-        if (typeof p === 'string') return origin === p;
-        if (p instanceof RegExp) return p.test(origin);
-        return false;
-      });
-      if (isAllowed || process.env.NODE_ENV !== 'production') {
-        // In dev: allow any localhost origin; in prod: only configured origins
-        if (process.env.NODE_ENV !== 'production') {
-          // Dev: also accept any http://localhost:PORT origin
-          if (/^http:\/\/localhost:\d+$/.test(origin)) return callback(null, true);
-        }
-        return callback(null, true);
-      }
+      const isConfigured = corsOrigins.includes(origin);
+      const isLocalDev =
+        process.env.NODE_ENV !== 'production' && /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+      if (isConfigured || isLocalDev) return callback(null, true);
       return callback(new Error('Not allowed by CORS'));
     },
     credentials: true,
@@ -73,14 +79,13 @@ app.get('/api', (req, res) =>
   res.json({
     success: true,
     message: 'GreenBasket API v1',
+    auth: 'Email/password + Google sign-in is handled by BetterAuth in greenbasket-client (/api/auth/*).',
     endpoints: [
-      'POST   /api/auth/register',
-      'POST   /api/auth/login',
-      'POST   /api/auth/forgot-password',
-      'POST   /api/auth/reset-password',
       'GET    /api/auth/me',
       'GET    /api/users/admin/overview',
       'GET    /api/users/admin/managers',
+      'PATCH  /api/users/admin/managers/:id/approve',
+      'PATCH  /api/users/admin/managers/:id/reject',
       'PATCH  /api/users/admin/managers/:id/status',
       'GET    /api/users/admin/transactions-chart',
       'GET    /api/users/manager/overview',

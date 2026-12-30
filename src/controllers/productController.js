@@ -161,6 +161,13 @@ export const updateProduct = asyncHandler(async (req, res) => {
   if (unit !== undefined) product.unit = unit;
   if (stock !== undefined) product.stock = Number(stock);
   if (featured !== undefined) product.featured = featured === true || featured === 'true';
+
+  // Same business rules as createProduct, applied to the merged result
+  if (product.price < 0) return errorResponse(res, 'Price cannot be negative', 400);
+  if (product.stock < 0) return errorResponse(res, 'Stock cannot be negative', 400);
+  if (product.discountPrice != null && product.discountPrice >= product.price) {
+    return errorResponse(res, 'Discounted price must be lower than the regular price', 400);
+  }
   await product.save();
   await product.populate('category', 'name slug');
   return success(res, product, 'Product updated successfully');

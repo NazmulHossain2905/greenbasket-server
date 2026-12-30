@@ -7,7 +7,8 @@ const storeSchema = new mongoose.Schema(
     logo: { type: String, default: '' },
     address: { type: String, default: '' },
     phone: { type: String, default: '' },
-    manager: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null },
+    // Every manager request resolves the manager's store via this field
+    manager: { type: mongoose.Schema.Types.ObjectId, ref: 'User', default: null, index: true },
   },
   { timestamps: true }
 );

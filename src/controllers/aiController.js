@@ -2,7 +2,9 @@ import Product from '../models/Product.js';
 import Category from '../models/Category.js';
 import { asyncHandler, success, errorResponse } from '../utils/helpers.js';
 
-const MODEL_NAME = 'gemini-2.0-flash';
+// Google retired gemini-2.0-flash; gemini-3.8-flash is the current flash model.
+// Override with GEMINI_MODEL if Google renames models again.
+const MODEL_NAME = process.env.GEMINI_MODEL || 'gemini-3.8-flash';
 
 // Grocery shopping assistant system instruction
 const SYSTEM_PROMPT = `You are "Greeny", the friendly AI grocery shopping assistant for GreenBasket, an online grocery marketplace in Bangladesh (prices in BDT).
@@ -22,14 +24,35 @@ Rules:
 - If the question is not grocery related at all, politely steer the customer back to grocery shopping.
 - Never invent medical, legal or financial advice.`;
 
-const chatHistory = []; // per-request history is sent by the frontend; server keeps none
+// Simple in-memory rate limiter (per user, sliding window). The Express server
+// is single-process, so a Map is enough to cap Gemini usage per account.
+const RATE_WINDOW_MS = 10 * 60 * 1000; // 10 minutes
+const RATE_MAX_REQUESTS = 15;
+const rateBuckets = new Map();
+
+export const aiRateLimit = (req, res, next) => {
+  const key = String(req.user?._id || req.ip || 'anon');
+  const now = Date.now();
+  const bucket = rateBuckets.get(key)?.filter((t) => now - t < RATE_WINDOW_MS) || [];
+  if (bucket.length >= RATE_MAX_REQUESTS) {
+    return errorResponse(
+      res,
+      'You have sent a lot of messages in a short time. Please wait a few minutes and try again.',
+      429
+    );
+  }
+  bucket.push(now);
+  rateBuckets.set(key, bucket);
+  if (rateBuckets.size > 5000) rateBuckets.clear(); // safety cap for long-lived processes
+  next();
+};
 
 // POST /api/ai/chat  { message, history: [{role, text}] }
 export const aiChat = asyncHandler(async (req, res) => {
   const { message, history } = req.body;
   if (!message || !String(message).trim()) return errorResponse(res, 'Message is required', 400);
 
-  if (!process.env.GEMINI_API_KEY || process.env.GEMINI_API_KEY.startsWith('placeholder')) {
+  if (!process.env.GEMINI_API_KEY || /your_|placeholder/i.test(process.env.GEMINI_API_KEY)) {
     return errorResponse(
       res,
       'The AI assistant is not configured yet. The administrator needs to add a GEMINI_API_KEY (see README - Google AI Studio).',
@@ -103,6 +126,13 @@ export const aiChat = asyncHandler(async (req, res) => {
     }
     if (msg.includes('429') || msg.toLowerCase().includes('quota') || msg.toLowerCase().includes('resource_exhausted')) {
       return errorResponse(res, 'The AI assistant has reached its usage limit for now. Please try again in a little while.', 429);
+    }
+    if (msg.includes('no longer available') || msg.includes('404') || msg.includes('NOT_FOUND')) {
+      console.error(`[ai] Model ${MODEL_NAME} is unavailable: ${msg}`);
+      return errorResponse(res, 'The AI model is currently unavailable. The administrator should update GEMINI_MODEL on the server.', 502);
+    }
+    if (msg.toLowerCase().includes('location is not supported')) {
+      return errorResponse(res, 'The AI assistant is not available from this server location. The administrator should check the Gemini API region settings.', 502);
     }
     if (msg.includes('400') || msg.includes('INVALID')) {
       return errorResponse(res, 'The AI request could not be processed. Try rephrasing your question.', 400);

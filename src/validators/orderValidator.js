@@ -43,3 +43,15 @@ export const validate = (schema, data) => {
   }
   return result.data;
 };
+
+// Admin -> approve a pending store manager with a store assignment
+export const approveManagerSchema = z
+  .object({
+    storeId: objectId.optional(), // assign an existing (unclaimed) store
+    newStoreName: z.string().trim().min(2, 'Store name is too short').max(120).optional(),
+    storeAddress: z.string().trim().max(300).optional(),
+    storePhone: z.string().trim().max(30).optional(),
+  })
+  .refine((v) => v.storeId || v.newStoreName, {
+    message: 'Select an existing store or provide a new store name',
+  });

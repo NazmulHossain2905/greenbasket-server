@@ -54,9 +54,14 @@ export const createOrder = asyncHandler(async (req, res) => {
   }
 
   const createdOrders = [];
-  const session = await Order.startSession();
-  try {
-    await session.withTransaction(async () => {
+
+  // Shared creation logic, run inside a transaction when the deployment supports
+  // it (replica set) or sequentially with compensating rollback otherwise.
+  const createAllStoreOrders = async (session) => {
+    createdOrders.length = 0; // withTransaction may retry the callback
+    const opts = session ? { session } : {};
+    const deducted = []; // { productId, qty } — used only by the standalone rollback
+    try {
       for (const { store, items: storeItems } of byStore.values()) {
         let subtotal = 0;
         let discount = 0;
@@ -97,21 +102,23 @@ export const createOrder = asyncHandler(async (req, res) => {
               orderStatus: 'pending',
             },
           ],
-          { session }
+          opts
         );
+        createdOrders.push(order[0]);
 
-        // Decrease stock atomically; abort the whole transaction on oversell.
+        // Decrease stock atomically per product; abort everything on oversell.
         for (const { product, qty } of storeItems) {
           const updated = await Product.updateOne(
             { _id: product._id, stock: { $gte: qty } },
             { $inc: { stock: -qty } },
-            { session }
+            opts
           );
           if (updated.modifiedCount !== 1) {
             const err = new Error(`Only ${product.stock} ${product.unit} of ${product.name} are available`);
             err.status = 400;
             throw err;
           }
+          deducted.push({ productId: product._id, qty });
         }
 
         if (paymentMethod === 'cod') {
@@ -130,15 +137,41 @@ export const createOrder = asyncHandler(async (req, res) => {
                 method: 'cod',
               },
             ],
-            { session }
+            opts
           );
         }
-
-        createdOrders.push(order[0]);
       }
-    });
-  } finally {
-    session.endSession();
+    } catch (err) {
+      if (!session) {
+        // Standalone MongoDB fallback: undo everything this pass changed.
+        await Promise.allSettled([
+          ...deducted.map((d) => Product.updateOne({ _id: d.productId }, { $inc: { stock: d.qty } })),
+          Order.deleteMany({ _id: { $in: createdOrders.map((o) => o._id) } }),
+        ]);
+        createdOrders.length = 0;
+      }
+      throw err;
+    }
+  };
+
+  try {
+    const session = await Order.startSession();
+    try {
+      await session.withTransaction(async () => createAllStoreOrders(session));
+    } finally {
+      session.endSession();
+    }
+  } catch (err) {
+    // Standalone (non-replica-set) MongoDB cannot run multi-document
+    // transactions; retry the same logic sequentially in that case.
+    const msg = String(err?.message || '');
+    const unsupported =
+      err?.codeName === 'IllegalOperation' ||
+      err?.code === 20 ||
+      /not supported|replica set|non-replset|Transaction numbers/i.test(msg);
+    if (!unsupported) throw err;
+    console.warn('[orders] Transactions unsupported on this MongoDB — using sequential fallback');
+    await createAllStoreOrders(null);
   }
 
   if (paymentMethod === 'cod') {

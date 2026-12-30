@@ -25,7 +25,9 @@ export const protect = async (req, res, next) => {
     // trusted from the JWT payload or request body.
     const user = await User.findById(userId);
     if (!user) return errorResponse(res, 'User no longer exists', 401);
-    if (user.status !== 'active' || user.isActive === false) {
+    // BetterAuth inserts users directly (no Mongoose defaults), so `status` may
+    // be absent for client-registered users — only block when explicitly inactive.
+    if (user.status === 'inactive' || user.isActive === false) {
       return errorResponse(res, 'Your account has been deactivated. Contact the administrator.', 403);
     }
     if (user.role === 'storeManager' && user.managerStatus !== 'approved') {

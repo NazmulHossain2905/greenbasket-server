@@ -4,11 +4,12 @@
   "description": "GreenBasket - Smart Grocery Marketplace & Delivery System (Backend API)",
   "main": "src/server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
+    "test": "node scripts/api-smoke-test.mjs && node scripts/stripe-flow-test.mjs",
     "start": "node src/server.js",
     "dev": "node --watch src/server.js",
     "seed": "node scripts/seed.js",
-    "git:count": "git rev-list --count HEAD"
+    "git:count": "git rev-list --count HEAD",
+    "test:stripe": "node scripts/stripe-flow-test.mjs"
   },
   "keywords": [],
   "author": "",
@@ -17,7 +18,6 @@
   "dependencies": {
     "@better-auth/utils": "^0.5.3",
     "@google/generative-ai": "^0.24.1",
-    "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
     "cors": "^2.8.6",
     "dotenv": "^18.0.10",
@@ -26,7 +26,6 @@
     "mongoose": "^9.13.6",
     "multer": "^2.5.0",
     "stripe": "^23.4.0",
-    "uuid": "^14.0.3",
     "zod": "^4.6.7"
   },
   "repository": {
